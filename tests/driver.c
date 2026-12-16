@@ -1,7 +1,12 @@
+#include <time.h>
+static int mock_nanosleep(const struct timespec *, struct timespec *);
+#define SERIAL_TEST_HOST_CLOSE_DELAY
+#define nanosleep mock_nanosleep
 #define main serial_main
 #define ioctl mock_ioctl
 #define write mock_write
 #include "../linux-serial-test.c"
+#undef nanosleep
 #undef main
 #undef ioctl
 #undef write
@@ -12,6 +17,19 @@
 static struct serial_rs485 config;
 static int set_count, reject_set, wrong_readback, queued;
 static ssize_t write_limit = 3;
+static int signal_on_close, close_waits;
+
+static int mock_nanosleep(const struct timespec *interval, struct timespec *remaining)
+{
+    if (!signal_on_close)
+        return nanosleep(interval, remaining);
+    ++close_waits;
+    assert(interval->tv_sec == 0 && interval->tv_nsec == 100000000L);
+    raise(SIGTERM);
+    errno = EINTR;
+    return -1;
+}
+
 int mock_ioctl(int fd, unsigned long request, ...)
 {
     (void)fd;
@@ -61,6 +79,16 @@ int main(int argc, char **argv)
     }
     int master, slave; char name[128];
     assert(openpty(&master, &slave, name, NULL, NULL) == 0);
+    if (!strcmp(argv[1], "close-signal")) {
+        char *args[] = {"serial-test", "-p", name, "-m", "-n", "-r", "-t", NULL};
+        struct termios before, after;
+        assert(tcgetattr(slave, &before) == 0);
+        signal_on_close = 1;
+        assert(serial_main(7, args) == 125);
+        assert(close_waits == 1 && _fd == -1);
+        assert(tcgetattr(slave, &after) == 0 && before.c_lflag == after.c_lflag);
+        return 0;
+    }
     _cl_port = strdup(name);
     config.flags = SER_RS485_ENABLED | SER_RS485_RTS_ON_SEND;
     config.delay_rts_after_send = 99;

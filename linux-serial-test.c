@@ -124,6 +124,13 @@ static void exit_handler(void)
     /* A failed lock acquisition must never modify another owner's device. */
     if (_fd >= 0) {
         if (_locked) {
+#ifdef SERIAL_TEST_HOST_CLOSE_DELAY
+            /* Some adapters can still be transmitting after the driver queue empties. */
+            struct timespec remaining = { .tv_nsec = 100000000L };
+            while (!sigint_received && nanosleep(&remaining, &remaining) < 0 && errno == EINTR) {
+                /* Resume the remaining interval unless termination was requested. */
+            }
+#endif
             if (_saved_modem_valid) {
                 int status;
                 if (ioctl(_fd, TIOCMGET, &status) == 0) {
@@ -957,6 +964,7 @@ int main(int argc, char * argv[])
         if (_failed && !strcmp(transaction_error,"none")) transaction_error="driver";
         exit_handler();
         if (_failed && !strcmp(transaction_error,"none")) transaction_error="cleanup";
+        if (sigint_received) transaction_fail("interrupted");
         transaction_report();
         return _failed || sigint_received ? 125 : 0;
     }
@@ -1011,7 +1019,6 @@ int main(int argc, char * argv[])
     printf("Terminating ...\n");
     if (!_failed && _write_count) drain_output();
     dump_serial_port_stats();
-    int result=compute_error_count();
     exit_handler();
-    return _failed ? 125 : result;
+    return compute_error_count();
 }
