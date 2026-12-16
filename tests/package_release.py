@@ -37,6 +37,8 @@ def main():
         data = dest.read_bytes()
         manifest['binaries'][name] = {'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data),
             'architecture': arch, 'compiler': subprocess.check_output([compiler, '--version'], text=True).splitlines()[0]}
+        if role == 'host':
+            manifest['binaries'][name]['extra_build_flags'] = ['-DSERIAL_TEST_HOST_CLOSE_DELAY']
     (output / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
     files = sorted(output.glob('linux-serial-test-*')) + [output / 'manifest.json']
     (output / 'SHA256SUMS').write_text(''.join(hashlib.sha256(f.read_bytes()).hexdigest() + '  ' + f.name + '\n' for f in files))

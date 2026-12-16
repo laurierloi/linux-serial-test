@@ -33,6 +33,12 @@ This branch retains the command-line and statistics format of source revision
   transmitter-empty state are checked too. Some USB drivers cannot expose bytes
   still inside their adapter: drained/accepted TX counts are not proof of delivery.
   There is no unbounded tcdrain or destructive exit flush, including single-byte mode.
+- The x86-64 host release holds the port lock and current settings for another
+  100 ms before restoration, including on receive-only runs. This gives serial
+  adapters time to finish pending transmission. The wait is skipped or cut short
+  on SIGINT or SIGTERM. Verifying receipt still requires observing the peer.
+  For a custom build, enable this behavior with `-DSERIAL_TEST_HOST_CLOSE_DELAY`.
+  The ARM target uses the default build without the wait.
 - Empty RX fails unless explicitly allowed by `--expected-rx 0`.
   `--expected-rx N` requires exactly N received bytes and detects missing entire
   periods of the pattern when the sender's intended count is independently known.
